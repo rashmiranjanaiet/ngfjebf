@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Skill to Job Matcher</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="importmap">
+        {
+          "imports": {
+            "@google/genai": "https://aistudiocdn.com/@google/genai@^1.27.0"
+          }
+        }
+    </script>
+    <style>
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+    </style>
+<link rel="stylesheet" href="/index.css">
+</head>
+<body class="bg-slate-900">
+    <div class="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-4 font-sans">
+        <div class="w-full max-w-2xl mx-auto">
+            <header class="text-center mb-8">
+                <div class="flex justify-center items-center gap-3 mb-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
+                        stroke="currentColor" class="w-10 h-10 text-cyan-400">
+                        <path stroke-linecap="round" stroke-linejoin="round"
+                            d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.898 20.624l-.219.632-.219-.632a1.5 1.5 0 00-1.028-1.028l-.632-.219.632-.219a1.5 1.5 0 001.028-1.028l.219-.632.219.632a1.5 1.5 0 001.028 1.028l.632.219-.632.219a1.5 1.5 0 00-1.028 1.028z" />
+                    </svg>
+                    <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-cyan-400 to-fuchsia-500 text-transparent bg-clip-text">
+                        AI Skill to Job Matcher
+                    </h1>
+                </div>
+                <p class="text-slate-400 text-lg">
+                    Enter a skill and let the AI find the jobs and demand for it.
+                </p>
+            </header>
+
+            <main>
+                <div
+                    class="flex gap-2 p-2 bg-slate-800 rounded-full shadow-lg focus-within:ring-2 focus-within:ring-cyan-500 transition-all duration-300">
+                    <input type="text" id="skill-input"
+                        placeholder="Enter a skill like 'Algorithms' or 'OOP'..."
+                        class="w-full bg-transparent text-white placeholder-slate-500 focus:outline-none px-4" />
+                    <button id="search-button"
+                        class="flex items-center justify-center bg-cyan-500 hover:bg-cyan-400 disabled:bg-slate-600 disabled:cursor-not-allowed text-slate-900 font-bold p-3 rounded-full transition-colors duration-300">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2"
+                            stroke="currentColor" class="w-6 h-6">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                        </svg>
+                    </button>
+                </div>
+
+                <div id="results-container" class="mt-8 min-h-[300px] flex items-center justify-center">
+                    <!-- Results will be injected here by JavaScript -->
+                </div>
+            </main>
+
+            <footer class="text-center mt-12 text-slate-500 text-sm">
+                Powered by AI
+            </footer>
+        </div>
+    </div>
+
+    <script type="module">
+        import { GoogleGenAI, Type } from "@google/genai";
+
+        const skillInput = document.getElementById('skill-input');
+        const searchButton = document.getElementById('search-button');
+        const resultsContainer = document.getElementById('results-container');
+
+        // --- UI Rendering Functions ---
+        function renderInitialState() {
+            resultsContainer.innerHTML = `
+                <div class="text-center text-slate-500">
+                    <p>Your results will appear here.</p>
+                    <p class="text-sm">e.g., "Data Structures", "React", "SQL"</p>
+                </div>
+            `;
+        }
+
+        function renderLoading() {
+            resultsContainer.innerHTML = `
+                <div class="flex flex-col items-center justify-center gap-4 text-center">
+                    <div class="w-12 h-12 border-4 border-slate-600 border-t-cyan-400 rounded-full animate-spin"></div>
+                    <p class="text-slate-400 font-medium">Analyzing with AI...</p>
+                </div>
+            `;
+        }
+
+        function renderError(message) {
+            resultsContainer.innerHTML = `
+                <div class="w-full max-w-lg bg-red-900/50 border border-red-700 text-red-300 px-4 py-3 rounded-lg relative flex items-center gap-4" role="alert">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6 text-red-400">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                    </svg>
+                    <div>
+                        <strong class="font-bold">Oops! </strong>
+                        <span class="block sm:inline">${message}</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderJobCard(data) {
+            const jobs = data.jobs.split(',').map(job => job.trim());
+            const jobsHtml = jobs.map(job => `
+                <span class="bg-slate-700 text-slate-300 text-sm font-medium px-3 py-1 rounded-full">
+                    ${job}
+                </span>
+            `).join('');
+
+            const gradientClass = data.demand > 85
+                ? 'from-fuchsia-500 to-red-500'
+                : data.demand > 60
+                    ? 'from-cyan-500 to-blue-500'
+                    : 'from-emerald-500 to-green-500';
+
+            resultsContainer.innerHTML = `
+                <div class="w-full max-w-2xl bg-slate-800/50 backdrop-blur-sm rounded-2xl shadow-2xl p-6 md:p-8 border border-slate-700 animate-fade-in">
+                    <div class="flex items-start gap-4 mb-6">
+                        <div class="text-5xl">${data.icon}</div>
+                        <div>
+                            <h2 class="text-3xl font-bold text-white">${data.skill}</h2>
+                            <p class="text-slate-400">Industry Demand & Importance</p>
+                        </div>
+                    </div>
+                    <div class="mb-6">
+                        <div class="flex justify-between items-baseline mb-1">
+                            <h3 class="text-lg font-semibold text-cyan-400">Demand</h3>
+                            <p class="text-3xl font-extrabold text-white">${data.demand}%</p>
+                        </div>
+                        <div class="w-full bg-slate-700 rounded-full h-4 mt-2">
+                            <div class="bg-gradient-to-r ${gradientClass} h-4 rounded-full" style="width: ${data.demand}%; transition: width 1s ease-out;"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-semibold text-cyan-400 mb-3">Commonly Required For:</h3>
+                        <div class="flex flex-wrap gap-2">${jobsHtml}</div>
+                    </div>
+                </div>
+            `;
+        }
+
+
+        // --- AI API Service ---
+        const fetchJobDataForSkill = async (skill) => {
+            if (!process.env.API_KEY) {
+                throw new Error("API_KEY environment variable not set");
+            }
+            const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+
+            const jobDataSchema = {
+                type: Type.OBJECT,
+                properties: {
+                    skill: { type: Type.STRING, description: 'The name of the skill being analyzed.' },
+                    jobs: { type: Type.STRING, description: 'A comma-separated list of 5-7 common job titles that require this skill.' },
+                    demand: { type: Type.INTEGER, description: 'An estimated integer between 0 and 100 representing the demand and importance percentage for this skill in the industry.' },
+                    icon: { type: Type.STRING, description: 'A single, relevant emoji that visually represents the skill category.' },
+                },
+                required: ["skill", "jobs", "demand", "icon"],
+            };
+
+            const prompt = `Analyze the skill "${skill}". Provide common job roles that require it and estimate its industry demand.`;
+
+            try {
+                const response = await ai.models.generateContent({
+                    model: "gemini-2.5-flash",
+                    contents: prompt,
+                    config: {
+                        responseMimeType: "application/json",
+                        responseSchema: jobDataSchema,
+                    },
+                });
+
+                const jsonText = response.text.trim();
+                const data = JSON.parse(jsonText);
+
+                if (typeof data.skill !== 'string' || typeof data.jobs !== 'string' || typeof data.demand !== 'number' || typeof data.icon !== 'string') {
+                    throw new Error("Invalid data structure received from AI.");
+                }
+                return data;
+            } catch (error) {
+                console.error("Error fetching from AI API:", error);
+                throw new Error("Failed to get a valid response from the AI model.");
+            }
+        };
+
+        // --- Main Application Logic ---
+        async function handleSearch() {
+            const skill = skillInput.value.trim();
+            if (!skill) {
+                renderError('Please enter a skill.');
+                return;
+            }
+
+            skillInput.disabled = true;
+            searchButton.disabled = true;
+            renderLoading();
+
+            try {
+                const data = await fetchJobDataForSkill(skill);
+                renderJobCard(data);
+            } catch (err) {
+                console.error(err);
+                renderError('Failed to fetch job data. The AI may be busy or your request was invalid. Please try again.');
+            } finally {
+                skillInput.disabled = false;
+                searchButton.disabled = false;
+            }
+        }
+
+        // --- Event Listeners ---
+        searchButton.addEventListener('click', handleSearch);
+        skillInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                handleSearch();
+            }
+        });
+
+        // --- Initial Load ---
+        renderInitialState();
+
+    </script>
+<script type="module" src="/index.tsx"></script>
+</body>
+</html>
